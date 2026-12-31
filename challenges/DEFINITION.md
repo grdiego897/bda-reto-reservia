@@ -1,0 +1,3 @@
+-Había usuarios de prueba con email @reservia.test, los quité.
+-Eventos repetidos con el mismo event_id, dejé solo uno.
+-Reservas canceladas que no son bajas, solo conté las bajas de suscripción.

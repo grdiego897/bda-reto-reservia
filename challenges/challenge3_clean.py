@@ -8,13 +8,29 @@ import polars as pl
 
 
 def clean(events: pl.DataFrame, users: pl.DataFrame) -> pl.DataFrame:
-    """Return only the events that you can trust for the metric."""
-    raise NotImplementedError("TODO")
+    real = users.filter(~pl.col("email").str.ends_with("@reservia.test"))
+    return (
+        events.join(real, left_on="user_id", right_on="id", how="semi")
+        .unique(pl.col("payload").str.json_path_match("$.event_id"), keep="first", maintain_order=True)
+        .with_columns(pl.col("event_type").replace("subscription_canceled", "subscription_cancelled"))
+    )
 
 
 def monthly_churn(events: pl.DataFrame, users: pl.DataFrame) -> pl.DataFrame:
-    """Receives events that are ALREADY clean. Returns one row per month with the columns:
+    real = users.filter(~pl.col("email").str.ends_with("@reservia.test"))
+    cancels = (
+        events.filter(pl.col("event_type") == "subscription_cancelled")
+        .group_by("user_id")
+        .agg(cancel=pl.col("ts").min().dt.date())
+    )
+    customers = real.join(cancels, left_on="id", right_on="user_id", how="left")
 
-    month (text 'YYYY-MM'), base (int), churned (int), rate (float, churned/base)
-    """
-    raise NotImplementedError("TODO")
+    rows = []
+    for month in events["ts"].dt.date().dt.truncate("1mo").unique().sort():
+        base = customers.filter(
+            (pl.col("signup_date") < month) & (pl.col("cancel").is_null() | (pl.col("cancel") >= month))
+        ).height
+        churned = customers.filter(pl.col("cancel").dt.truncate("1mo") == month).height
+        rows.append((f"{month:%Y-%m}", base, churned, churned / base))
+
+    return pl.DataFrame(rows, schema=["month", "base", "churned", "rate"], orient="row")

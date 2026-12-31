@@ -11,8 +11,9 @@ def ingest() -> None:
     It must write  raw/users.parquet  and  raw/events.parquet,
     with the same columns and rows as the source tables.
     """
-    raise NotImplementedError("TODO")
-
+    s3().create_bucket(Bucket="raw")
+    for table in ("users", "events"):
+        upload_parquet(query(f"SELECT * FROM {table}"), "raw", f"{table}.parquet")
 
 if __name__ == "__main__":
     ingest()
